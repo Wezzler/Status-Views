@@ -1,37 +1,517 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Status Gains</title><link rel="stylesheet" href="style.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-</head>
-<body>
-<header><a class="brand" href="#">STATUS<span>GAINS</span></a><button id="logout" class="ghost hidden">Log out</button></header>
-<main>
-<section id="auth" class="auth card">
-  <p class="eyebrow">YOUR STATUS. YOUR COMMUNITY. YOUR REWARDS.</p><h1>Welcome to <span>Status Gains</span></h1>
-  <p class="muted">Join the community, share updates and earn coins through genuine interactions.</p>
-  <div class="tabs"><button id="loginTab" class="active">Login</button><button id="signupTab">Create account</button></div>
-  <form id="authForm">
-    <label id="usernameWrap" class="hidden">Username<input id="username" minlength="3" maxlength="24" autocomplete="username"></label>
-    <label>Email<input id="email" type="email" required autocomplete="email"></label>
-    <label>Password<input id="password" type="password" minlength="6" required autocomplete="current-password"></label>
-    <label id="refWrap" class="hidden">Referral code (optional)<input id="referral" maxlength="12" placeholder="Friend's referral code"></label>
-    <button class="primary" type="submit" id="authSubmit">Login</button>
-  </form><p id="authMsg" class="message"></p>
-</section>
 
-<section id="app" class="hidden">
-  <div class="welcome"><div><p class="eyebrow">YOUR DASHBOARD</p><h1>Hey, <span id="helloName">member</span> 👋</h1><p class="muted">Make good connections. Share something worth seeing.</p></div></div>
-  <div class="stats">
-    <article class="card stat"><span>Available coins</span><strong id="coins">0</strong></article>
-    <article class="card stat"><span>Your referrals</span><strong id="refCount">0</strong></article>
-  </div>
-  <article class="card referralBox"><div><p class="eyebrow">INVITE FRIENDS</p><h2>Your referral code</h2><p class="muted">Share your code with friends. When a new member joins using it, you receive 25 coins.</p></div><div class="copyrow"><code id="myCode">Loading…</code><button id="copyCode" class="secondary">Copy</button></div></article>
-  <section class="compose card"><h2>Share a status</h2><form id="postForm"><textarea id="postBody" maxlength="500" required placeholder="What's on your mind? (Maximum 500 characters)"></textarea><div class="formFoot"><span class="muted">Keep it respectful and appropriate.</span><button class="primary">Publish status</button></div></form><p id="postMsg" class="message"></p></section>
-  <section class="feed"><div class="sectionHead"><div><p class="eyebrow">COMMUNITY</p><h2>Latest statuses</h2></div><button id="refresh" class="ghost">Refresh</button></div><div id="posts"></div></section>
-  <section id="admin" class="card hidden"><p class="eyebrow">ADMINISTRATION</p><h2>Admin panel</h2><p class="muted">Recent members and community posts.</p><div id="adminData"></div></section>
-</section>
-</main><footer>STATUS GAINS · Be genuine. Respect everyone's privacy.</footer>
-<script src="app.js"></script>
-</body></html>
+// ====================================
+// STATUS GAINS
+// POWERED BY CYBERDOGG TECH
+// ====================================
+
+// SUPABASE CONNECTION
+const SUPABASE_URL = "YOUR_SUPABASE_PROJECT_URL";
+const SUPABASE_ANON_KEY = "YOUR_SUPABASE_PUBLISHABLE_KEY";
+
+const db = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY
+);
+
+let mode = "login";
+let currentUser = null;
+let profile = null;
+let recoveryMode = false;
+
+const $ = id => document.getElementById(id);
+
+const show = (id, yes = true) => {
+  $(id).classList.toggle("hidden", !yes);
+};
+
+function msg(id, text) {
+  $(id).textContent = text;
+}
+
+function escapeHTML(s) {
+  return String(s).replace(/[&<>"']/g, c => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[c]));
+}
+
+// ====================================
+// LOGIN / SIGNUP MODE
+// ====================================
+
+function setMode(next) {
+  mode = next;
+
+  $("loginTab").classList.toggle("active", mode === "login");
+  $("signupTab").classList.toggle("active", mode === "signup");
+
+  show("usernameWrap", mode === "signup");
+  show("refWrap", mode === "signup");
+
+  $("authSubmit").textContent =
+    mode === "login" ? "Login" : "Create account";
+
+  msg("authMsg", "");
+}
+
+$("loginTab").onclick = () => setMode("login");
+$("signupTab").onclick = () => setMode("signup");
+
+// ====================================
+// REGISTER / LOGIN
+// ====================================
+
+$("authForm").onsubmit = async e => {
+  e.preventDefault();
+
+  msg("authMsg", "Please wait...");
+
+  const email = $("email").value.trim();
+  const password = $("password").value;
+  const username = $("username").value.trim();
+
+  try {
+
+    if (mode === "signup") {
+
+      if (username.length < 3) {
+        throw Error("Username must be at least 3 characters.");
+      }
+
+      const { data, error } = await db.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { username },
+          emailRedirectTo: window.location.origin
+        }
+      });
+
+      if (error) throw error;
+
+      if (data.session) {
+        await boot();
+      } else {
+        msg(
+          "authMsg",
+          "Account created! Check your email and confirm your account."
+        );
+      }
+
+    } else {
+
+      const { error } = await db.auth.signInWithPassword({
+        email,
+        password
+      });
+
+      if (error) throw error;
+
+      await boot();
+    }
+
+  } catch (err) {
+    msg("authMsg", err.message || "Something went wrong.");
+  }
+};
+
+// ====================================
+// FORGOT PASSWORD
+// ====================================
+
+$("forgotBtn").onclick = async () => {
+
+  const email = $("email").value.trim();
+
+  if (!email) {
+    msg("authMsg", "Enter your registered email first.");
+    return;
+  }
+
+  msg("authMsg", "Sending password recovery email...");
+
+  try {
+
+    const { error } = await db.auth.resetPasswordForEmail(
+      email,
+      {
+        redirectTo: window.location.origin
+      }
+    );
+
+    if (error) throw error;
+
+    msg(
+      "authMsg",
+      "If an account exists for this email, a recovery email has been sent. Check your inbox."
+    );
+
+  } catch (err) {
+    msg("authMsg", err.message);
+  }
+};
+
+// ====================================
+// DETECT PASSWORD RECOVERY LINK
+// ====================================
+
+db.auth.onAuthStateChange((event, session) => {
+
+  if (event === "PASSWORD_RECOVERY") {
+
+    recoveryMode = true;
+
+    show("auth", false);
+    show("app", false);
+    show("resetBox", true);
+    show("logout", false);
+
+    msg("resetMsg", "Enter your new password below.");
+  }
+
+});
+
+// ====================================
+// UPDATE PASSWORD
+// ====================================
+
+$("resetForm").onsubmit = async e => {
+
+  e.preventDefault();
+
+  const password = $("newPassword").value;
+  const confirm = $("confirmPassword").value;
+
+  if (password.length < 6) {
+    msg("resetMsg", "Password must have at least 6 characters.");
+    return;
+  }
+
+  if (password !== confirm) {
+    msg("resetMsg", "Passwords do not match.");
+    return;
+  }
+
+  msg("resetMsg", "Updating password...");
+
+  try {
+
+    const { error } = await db.auth.updateUser({
+      password
+    });
+
+    if (error) throw error;
+
+    msg("resetMsg", "Password successfully updated! Please log in.");
+
+    await db.auth.signOut();
+
+    recoveryMode = false;
+
+    $("resetForm").reset();
+
+    setTimeout(() => {
+      show("resetBox", false);
+      show("auth", true);
+      setMode("login");
+      msg("authMsg", "Your password has been changed. Log in with your new password.");
+    }, 1200);
+
+  } catch (err) {
+    msg("resetMsg", err.message);
+  }
+};
+
+// ====================================
+// LOGOUT
+// ====================================
+
+$("logout").onclick = async () => {
+  await db.auth.signOut();
+  location.reload();
+};
+
+// ====================================
+// LOAD USER DASHBOARD
+// ====================================
+
+async function boot() {
+
+  const {
+    data: { user },
+    error: authError
+  } = await db.auth.getUser();
+
+  if (authError) throw authError;
+
+  if (!user) return;
+
+  currentUser = user;
+
+  const { data: p, error } = await db
+    .from("profiles")
+    .select("*")
+    .eq("id", user.id)
+    .single();
+
+  if (error) throw error;
+
+  profile = p;
+
+  show("auth", false);
+  show("resetBox", false);
+  show("app", true);
+  show("logout", true);
+
+  $("helloName").textContent = p.username;
+  $("coins").textContent = p.coins;
+  $("myCode").textContent = p.referral_code;
+
+  const { count, error: countError } = await db
+    .from("profiles")
+    .select("id", { count: "exact", head: true })
+    .eq("referred_by", user.id);
+
+  if (countError) throw countError;
+
+  $("refCount").textContent = count || 0;
+
+  if (p.is_admin) {
+    show("admin", true);
+    await loadAdmin();
+  }
+
+  await loadPosts();
+}
+
+// ====================================
+// REFERRAL CODE
+// ====================================
+
+$("copyCode").onclick = async () => {
+
+  try {
+    await navigator.clipboard.writeText(profile.referral_code);
+    $("copyCode").textContent = "Copied!";
+
+    setTimeout(() => {
+      $("copyCode").textContent = "Copy";
+    }, 1500);
+
+  } catch {
+    alert("Unable to copy. Please copy your referral code manually.");
+  }
+};
+
+// ====================================
+// PUBLISH STATUS
+// ====================================
+
+$("postForm").onsubmit = async e => {
+
+  e.preventDefault();
+
+  msg("postMsg", "Publishing...");
+
+  const body = $("postBody").value.trim();
+
+  if (!body) return;
+
+  const { error } = await db
+    .from("posts")
+    .insert({
+      user_id: currentUser.id,
+      body
+    });
+
+  if (error) {
+    msg("postMsg", error.message);
+  } else {
+
+    $("postBody").value = "";
+
+    msg("postMsg", "Status published successfully!");
+
+    await loadPosts();
+  }
+};
+
+// ====================================
+// COMMUNITY FEED
+// ====================================
+
+$("refresh").onclick = loadPosts;
+
+async function loadPosts() {
+
+  const { data, error } = await db
+    .from("posts")
+    .select(`
+      id,
+      user_id,
+      body,
+      created_at,
+      profiles(username),
+      likes(user_id)
+    `)
+    .order("created_at", { ascending: false })
+    .limit(50);
+
+  if (error) {
+    $("posts").textContent = error.message;
+    return;
+  }
+
+  $("posts").innerHTML = data.length
+    ? data.map(p => {
+
+      const liked = p.likes.some(
+        l => l.user_id === currentUser.id
+      );
+
+      const count = p.likes.length;
+
+      return `
+        <article class="post">
+
+          <div class="postTop">
+            <span class="postName">
+              ${escapeHTML(p.profiles?.username || "Member")}
+            </span>
+
+            <span class="postDate">
+              ${new Date(p.created_at).toLocaleString()}
+            </span>
+          </div>
+
+          <div class="postBody">
+            ${escapeHTML(p.body)}
+          </div>
+
+          <button
+            class="like"
+            data-id="${p.id}"
+            ${liked || p.user_id === currentUser.id ? "disabled" : ""}
+          >
+            ♥ ${count} · ${
+              liked ? "Liked" :
+              p.user_id === currentUser.id ? "Your status" :
+              "Like (+5 coins)"
+            }
+          </button>
+
+        </article>
+      `;
+
+    }).join("")
+
+    : "<article class='post muted'>No statuses yet. Be the first to share one.</article>";
+
+  document.querySelectorAll(".like:not(:disabled)")
+    .forEach(button => {
+
+      button.onclick = async () => {
+
+        button.disabled = true;
+
+        const { error } = await db
+          .from("likes")
+          .insert({
+            post_id: button.dataset.id,
+            user_id: currentUser.id
+          });
+
+        if (error) {
+          alert(error.message);
+          button.disabled = false;
+        } else {
+          await refreshProfile();
+          await loadPosts();
+        }
+
+      };
+
+    });
+}
+
+// ====================================
+// REFRESH COINS
+// ====================================
+
+async function refreshProfile() {
+
+  const { data, error } = await db
+    .from("profiles")
+    .select("coins")
+    .eq("id", currentUser.id)
+    .single();
+
+  if (!error && data) {
+    $("coins").textContent = data.coins;
+  }
+}
+
+// ====================================
+// ADMIN DASHBOARD
+// ====================================
+
+async function loadAdmin() {
+
+  const { data, error } = await db
+    .from("profiles")
+    .select("username,created_at,coins")
+    .order("created_at", { ascending: false })
+    .limit(50);
+
+  if (error) {
+    $("adminData").textContent = error.message;
+    return;
+  }
+
+  $("adminData").innerHTML = data.map(u => `
+    <div class="adminRow">
+
+      <b>${escapeHTML(u.username)}</b>
+
+      · ${u.coins} coins
+
+      <span class="small">
+        · ${new Date(u.created_at).toLocaleDateString()}
+      </span>
+
+    </div>
+  `).join("");
+}
+
+// ====================================
+// START APPLICATION
+// ====================================
+
+(async () => {
+
+  if (
+    SUPABASE_URL.startsWith("YOUR_") ||
+    SUPABASE_ANON_KEY.startsWith("YOUR_")
+  ) {
+    msg("authMsg", "Please configure your Supabase credentials in app.js.");
+    return;
+  }
+
+  try {
+
+    const {
+      data: { session }
+    } = await db.auth.getSession();
+
+    if (session && !recoveryMode) {
+      await boot();
+    }
+
+  } catch (err) {
+    msg("authMsg", err.message);
+  }
+
+})();
