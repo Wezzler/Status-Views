@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Status Gains</title><link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+<header><a class="brand" href="#">STATUS<span>GAINS</span></a><button id="logout" class="ghost hidden">Log out</button></header>
+<main>
+<section id="auth" class="auth card">
+  <p class="eyebrow">YOUR STATUS. YOUR COMMUNITY. YOUR REWARDS.</p><h1>Welcome to <span>Status Gains</span></h1>
+  <p class="muted">Join the community, share updates and earn coins through genuine interactions.</p>
+  <div class="tabs"><button id="loginTab" class="active">Login</button><button id="signupTab">Create account</button></div>
+  <form id="authForm">
+    <label id="usernameWrap" class="hidden">Username<input id="username" minlength="3" maxlength="24" autocomplete="username"></label>
+    <label>Email<input id="email" type="email" required autocomplete="email"></label>
+    <label>Password<input id="password" type="password" minlength="6" required autocomplete="current-password"></label>
+    <label id="refWrap" class="hidden">Referral code (optional)<input id="referral" maxlength="12" placeholder="Friend's referral code"></label>
+    <button class="primary" type="submit" id="authSubmit">Login</button>
+  </form><p id="authMsg" class="message"></p>
+</section>
+
+<section id="app" class="hidden">
+  <div class="welcome"><div><p class="eyebrow">YOUR DASHBOARD</p><h1>Hey, <span id="helloName">member</span> 👋</h1><p class="muted">Make good connections. Share something worth seeing.</p></div></div>
+  <div class="stats">
+    <article class="card stat"><span>Available coins</span><strong id="coins">0</strong></article>
+    <article class="card stat"><span>Your referrals</span><strong id="refCount">0</strong></article>
+  </div>
+  <article class="card referralBox"><div><p class="eyebrow">INVITE FRIENDS</p><h2>Your referral code</h2><p class="muted">Share your code with friends. When a new member joins using it, you receive 25 coins.</p></div><div class="copyrow"><code id="myCode">Loading…</code><button id="copyCode" class="secondary">Copy</button></div></article>
+  <section class="compose card"><h2>Share a status</h2><form id="postForm"><textarea id="postBody" maxlength="500" required placeholder="What's on your mind? (Maximum 500 characters)"></textarea><div class="formFoot"><span class="muted">Keep it respectful and appropriate.</span><button class="primary">Publish status</button></div></form><p id="postMsg" class="message"></p></section>
+  <section class="feed"><div class="sectionHead"><div><p class="eyebrow">COMMUNITY</p><h2>Latest statuses</h2></div><button id="refresh" class="ghost">Refresh</button></div><div id="posts"></div></section>
+  <section id="admin" class="card hidden"><p class="eyebrow">ADMINISTRATION</p><h2>Admin panel</h2><p class="muted">Recent members and community posts.</p><div id="adminData"></div></section>
+</section>
+</main><footer>STATUS GAINS · Be genuine. Respect everyone's privacy.</footer>
+<script src="app.js"></script>
+</body></html>
